@@ -17,6 +17,7 @@ from app.api import (
     routes_admin_ui,
     routes_auth,
     routes_health,
+    routes_guest_portal,
     routes_oauth_cloudbeds,
     routes_owner,
     routes_owner_ui,
@@ -175,6 +176,8 @@ def create_app() -> FastAPI:
         return RedirectResponse(url="/ui/admin/login")
 
     app.include_router(routes_health.router)
+    app.include_router(routes_guest_portal.router)
+    app.include_router(routes_guest_portal.admin_router)
     app.include_router(routes_auth.router)
     app.include_router(routes_webhook_whatsapp.router)
     app.include_router(routes_webhook_line.router)

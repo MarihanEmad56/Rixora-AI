@@ -23,7 +23,11 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
 def _render(request: Request, template_name: str):
-    return templates.TemplateResponse(f"admin/{template_name}", {"request": request})
+    return templates.TemplateResponse(
+        request=request,
+        name=f"admin/{template_name}",
+        context={},
+    )
 
 
 def _require_ui_auth(request: Request):

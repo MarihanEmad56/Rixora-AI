@@ -1,15 +1,23 @@
 import logging
 import secrets
+from pathlib import Path
 
 from pydantic_settings import BaseSettings
 
 logger = logging.getLogger("hotelbot.config")
 
 MIN_JWT_SECRET_LENGTH = 32
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    model_config = {"extra": "allow", "env_file": ".env", "env_file_encoding": "utf-8"}
+    # Resolve .env from the project, not the process working directory. Uvicorn
+    # is often launched by a service manager or tunnel from a different folder.
+    model_config = {
+        "extra": "allow",
+        "env_file": PROJECT_ROOT / ".env",
+        "env_file_encoding": "utf-8",
+    }
 
     app_name: str = "Hotel Guest Ops Bot"
     environment: str = "development"

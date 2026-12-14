@@ -100,6 +100,9 @@ class Hotel(Base, TimestampMixin):
 
     guests = relationship("Guest", back_populates="hotel", cascade="all, delete-orphan")
     rooms = relationship("Room", back_populates="hotel", cascade="all, delete-orphan")
+    guest_portal_tokens = relationship(
+        "GuestPortalToken", back_populates="hotel", cascade="all, delete-orphan"
+    )
     stays = relationship("Stay", back_populates="hotel", cascade="all, delete-orphan")
     conversations = relationship(
         "Conversation", back_populates="hotel", cascade="all, delete-orphan"
@@ -169,6 +172,27 @@ class Room(Base):
     hotel = relationship("Hotel", back_populates="rooms")
     stays = relationship("Stay", back_populates="room")
     conversations = relationship("Conversation", back_populates="room")  # BASIC tier
+    guest_portal_tokens = relationship(
+        "GuestPortalToken", back_populates="room", cascade="all, delete-orphan"
+    )
+
+
+class GuestPortalToken(Base):
+    """Independent bearer tokens for the public web guest portal."""
+
+    __tablename__ = "guest_portal_token"
+
+    id = Column(Integer, primary_key=True)
+    public_id = Column(String(32), nullable=False, unique=True)
+    hotel_id = Column(Integer, ForeignKey("hotel.id", ondelete="CASCADE"), nullable=False, index=True)
+    room_id = Column(Integer, ForeignKey("room.id", ondelete="CASCADE"), nullable=True, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+    hotel = relationship("Hotel", back_populates="guest_portal_tokens")
+    room = relationship("Room", back_populates="guest_portal_tokens")
 
 
 class Stay(Base, TimestampMixin):

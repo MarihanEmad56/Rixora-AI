@@ -48,6 +48,42 @@
       }
     }
 
+    @media print {
+      body.guest-portal-printing * { visibility: hidden !important; }
+      body.guest-portal-printing #guestPortalQrManager,
+      body.guest-portal-printing #guestPortalQrManager * { visibility: visible !important; }
+      body.guest-portal-printing #guestPortalQrManager {
+        position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0;
+      }
+      body.guest-portal-printing .guest-portal-qr-print {
+        break-inside: avoid; display: flex !important; align-items: center; justify-content: center; gap: 20px;
+      }
+    }
+
+    .guest-portal-generated {
+      padding: 16px;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .guest-portal-qr-print {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .guest-portal-qr-output {
+      width: 176px;
+      height: 176px;
+      flex: 0 0 176px;
+    }
+
+    .guest-portal-qr-output img,
+    .guest-portal-qr-output canvas { width: 176px; height: 176px; }
+
+    #guestPortalExpiry { min-width: 150px; }
+
     /* Protected content overlay */
     .protected-overlay {
       position: fixed;
@@ -317,6 +353,63 @@
                   each room.</small>
               </div>
               <div id="roomQrGrid" class="room-qr-grid mt-3"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mt-1">
+        <div class="col-12">
+          <div class="card shadow-sm" id="guestPortalQrManager">
+            <div class="card-body">
+              <div class="mb-3">
+                <h5 class="card-title mb-1">Guest Web Portal QR</h5>
+                <p class="text-muted mb-0">Create separate web links for hotel guests. These QR codes do not use WhatsApp or LINE.</p>
+              </div>
+              <div class="d-flex flex-wrap align-items-end gap-3 guest-portal-admin-controls">
+                <div class="flex-grow-1">
+                  <label class="form-label" for="guestPortalRoom">Hotel or room</label>
+                  <select id="guestPortalRoom" class="form-select">
+                    <option value="">Hotel-wide portal</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label" for="guestPortalExpiry">QR expiry</label>
+                  <select id="guestPortalExpiry" class="form-select">
+                    <option value="90">90 days</option>
+                    <option value="180">180 days</option>
+                    <option value="365" selected>1 year</option>
+                  </select>
+                </div>
+                <button type="button" class="btn btn-primary" id="guestPortalGenerate">
+                  <i class="fa-solid fa-qrcode me-1"></i>Generate guest QR
+                </button>
+              </div>
+              <div id="guestPortalAdminStatus" class="alert d-none mt-3 mb-2" role="status" aria-live="polite"></div>
+              <div id="guestPortalGenerated" class="guest-portal-generated mt-3" hidden>
+                <div class="guest-portal-qr-print">
+                  <div id="guestPortalQrOutput" class="guest-portal-qr-output" role="img" aria-label="Guest web portal QR code"></div>
+                  <div>
+                    <h6 id="guestPortalGeneratedRoom" class="mb-1"></h6>
+                    <p class="text-muted small mb-2">Scan this code to open the Guest Web Portal.</p>
+                    <input id="guestPortalUrl" class="form-control form-control-sm" readonly aria-label="Generated guest portal URL">
+                  </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-3 no-print">
+                  <button type="button" class="btn btn-outline-secondary btn-sm" id="guestPortalCopy">Copy URL</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm" id="guestPortalDownload">Download QR</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm" id="guestPortalPrint">Print QR</button>
+                </div>
+              </div>
+              <hr class="my-4">
+              <h6>Issued guest portal QRs</h6>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <thead><tr><th>Scope</th><th>Created</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+                  <tbody id="guestPortalTokenList"><tr><td colspan="5" class="text-muted">Loading…</td></tr></tbody>
+                </table>
+              </div>
+              <p class="small text-muted mt-2 mb-0">The secret part of each QR is stored as a hash. If you lose a generated URL, revoke that QR and generate a replacement.</p>
             </div>
           </div>
         </div>
@@ -1786,6 +1879,10 @@
     });
   </script>
   <div id="notificationToasts" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1080;"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"
+    integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA=="
+    crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="/static/js/guest-portal-admin.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/static/js/admin-sidebar.js?v=2"></script>
   <script src="/static/js/notifications.js"></script>

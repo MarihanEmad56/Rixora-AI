@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="guest-portal-token" content="">
+  <meta name="theme-color" content="#1c1917">
+  <title>Guest Portal</title>
+  <link rel="icon" type="image/png" href="/static/logo-icon.png">
+  <link rel="stylesheet" href="/static/guest_portal.css?v=1">
+</head>
+<body>
+  <div class="portal-shell">
+    <header class="portal-header">
+      <a class="brand" href="#top" aria-label="NanabBot guest portal">
+        <img src="/static/logo-icon.png" alt="" width="38" height="38">
+        <span>NanabBot</span>
+      </a>
+      <div class="header-actions">
+        <span id="roomBadge" class="room-badge" hidden></span>
+        <div class="language-switch" role="group" aria-label="Language">
+          <button type="button" data-language="en" aria-pressed="true">EN</button>
+          <button type="button" data-language="ar" aria-pressed="false">عربي</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="portal-main">
+      <section class="welcome-card" aria-labelledby="welcomeTitle">
+        <p class="eyebrow" data-i18n="welcomeEyebrow">YOUR STAY, MADE EASIER</p>
+        <h1 id="welcomeTitle"><span data-i18n="welcomeTo">Welcome to</span> <span id="hotelName">your hotel</span></h1>
+        <p data-i18n="welcomeBody">Ask the concierge a question or send a request to the hotel team.</p>
+      </section>
+
+      <section id="hotelInfoSection" class="portal-section" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow" data-i18n="hotelInfoEyebrow">FOR YOUR COMFORT</p>
+            <h2 data-i18n="hotelInfoTitle">Hotel information</h2>
+          </div>
+        </div>
+        <div id="hotelFacts" class="fact-grid"></div>
+      </section>
+
+      <section id="servicesSection" class="portal-section" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow" data-i18n="servicesEyebrow">HERE TO HELP</p>
+            <h2 data-i18n="servicesTitle">Guest services</h2>
+          </div>
+        </div>
+        <div id="serviceCards" class="service-grid"></div>
+        <form id="serviceRequestForm" class="request-panel" hidden>
+          <div class="request-panel-heading">
+            <h3 id="requestTitle"></h3>
+            <button type="button" id="closeRequest" class="icon-button" data-i18n-label="close" aria-label="Close">×</button>
+          </div>
+          <label for="requestDescription" data-i18n="requestDetails">Tell us what you need</label>
+          <textarea id="requestDescription" rows="3" minlength="2" maxlength="1000" required></textarea>
+          <button class="button button-dark" type="submit" data-i18n="sendRequest">Send request</button>
+          <p id="requestStatus" class="form-status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section id="conciergeSection" class="portal-section concierge-section" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow" data-i18n="conciergeEyebrow">A LOCAL GUIDE, ANY TIME</p>
+            <h2 data-i18n="conciergeTitle">AI Concierge</h2>
+            <p class="section-description" data-i18n="conciergeDescription">Ask about the hotel or continue your conversation.</p>
+          </div>
+        </div>
+        <div class="chat-card">
+          <div id="chatMessages" class="chat-messages" aria-live="polite" aria-label="Conversation"></div>
+          <form id="chatForm" class="chat-form">
+            <label class="visually-hidden" for="chatInput" data-i18n="chatPlaceholder">Type your message</label>
+            <textarea id="chatInput" rows="1" maxlength="2000" placeholder="Type your message" required></textarea>
+            <button class="send-button" type="submit" data-i18n-label="send" aria-label="Send message">➤</button>
+          </form>
+          <p id="chatStatus" class="form-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="portalError" class="error-card" role="alert" hidden>
+        <h2 data-i18n="portalUnavailable">This guest portal is unavailable</h2>
+        <p data-i18n="portalUnavailableBody">Please contact the hotel team for help.</p>
+      </section>
+    </main>
+
+    <footer class="portal-footer">
+      <span data-i18n="footerText">A more comfortable stay starts here.</span>
+    </footer>
+  </div>
+  <script src="/static/js/guest_portal.js?v=1" defer></script>
+</body>
+</html>

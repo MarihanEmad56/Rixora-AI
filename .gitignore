@@ -103,3 +103,10 @@ mock_pms_data.json
 
 # Environment backups
 .env.backup
+
+# Local environment backups
+.env.backup*
+
+# Python cache
+__pycache__/
+*.py[cod]

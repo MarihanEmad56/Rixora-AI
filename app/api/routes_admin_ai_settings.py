@@ -1,4 +1,4 @@
-import tempfile
+import io
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -123,12 +123,9 @@ def upload_knowledge(
         if len(raw_content) > max_bytes:
             raise HTTPException(status_code=400, detail="File too large (max 2MB).")
         if filename.lower().endswith(".pdf"):
-            with tempfile.NamedTemporaryFile(delete=True) as tmp:  # ✅ Auto-cleanup
-                tmp.write(raw_content)
-                tmp.flush()
-                reader = PdfReader(tmp.name)
-                pages = [page.extract_text() or "" for page in reader.pages]
-                content = "\n".join(pages)
+            reader = PdfReader(io.BytesIO(raw_content))
+            pages = [page.extract_text() or "" for page in reader.pages]
+            content = "\n".join(pages)
         else:
             # treat as text
             content = raw_content.decode(errors="ignore")

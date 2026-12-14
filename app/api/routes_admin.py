@@ -268,6 +268,16 @@ def get_conversation(
             .order_by(Task.created_at.desc())
             .all()
         )
+    elif conversation.channel == "guest_portal":
+        tasks = (
+            db.query(Task)
+            .filter(
+                Task.hotel_id == conversation.hotel_id,
+                Task.payload_json["conversation_id"].astext == str(conversation.id),
+            )
+            .order_by(Task.created_at.desc())
+            .all()
+        )
 
     return {
         "conversation": {
@@ -294,6 +304,8 @@ def get_conversation(
             "room_number": (
                 conversation.stay.room.room_number
                 if conversation.stay and conversation.stay.room
+                else conversation.room.room_number
+                if conversation.channel == "guest_portal" and conversation.room
                 else None
             ),
         },
@@ -381,6 +393,11 @@ def toggle_pause(
     db.add(conversation)
     db.commit()
     db.refresh(conversation)
+
+    # Web guest portal conversations have no messaging-provider destination.
+    # The portal reads the pause state directly and keeps staff replies in DB.
+    if conversation.channel == "guest_portal":
+        return {"paused": conversation.is_bot_paused}
 
     # Send system message to guest
     try:
@@ -479,6 +496,17 @@ def send_manual_message(
     )
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
+
+    if conversation.channel == "guest_portal":
+        msg = Message(
+            conversation_id=conversation.id,
+            sender_type=MessageSender.STAFF,
+            direction=MessageDirection.OUTGOING,
+            text=text,
+        )
+        db.add(msg)
+        db.commit()
+        return {"sent": True}
 
     wa_id = None
     last_incoming = (

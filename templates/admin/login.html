@@ -183,6 +183,17 @@
         return;
       }
 
+      const data = await resp.json();
+
+      if (!data.access_token) {
+        errorMsgDetails.textContent = "Login response did not contain an access token.";
+        errorEl.classList.remove("hidden");
+        return;
+      }
+
+      localStorage.setItem(tokenKey, data.access_token);
+      localStorage.setItem("staffToken", data.access_token);
+
       if (data.hotel_country) {
         localStorage.setItem('hotelCountry', data.hotel_country);
       }

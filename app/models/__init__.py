@@ -3,6 +3,7 @@ from app.models.models import (
     Conversation,
     Guest,
     GuestPII,
+    GuestPortalToken,
     Hotel,
     HotelAIProfile,
     Journey,
