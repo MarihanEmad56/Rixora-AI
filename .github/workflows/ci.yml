@@ -88,6 +88,7 @@ jobs:
           REDIS_URL: redis://localhost:6379/0
           OPENAI_API_KEY: test-key
           SECRET_KEY: test-secret-key-for-ci
+          WHATSAPP_VERIFY_TOKEN: ci-test-whatsapp-verify-token
         run: |
           PYTHONPATH=. pytest tests/ -v --cov=app --cov-report=term-missing
 
