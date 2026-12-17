@@ -25,6 +25,7 @@ from app.models import (
     Conversation,
     ConversationStatus,
     Guest,
+    GuestFeedback,
     GuestPortalToken,
     Hotel,
     Message,
@@ -32,7 +33,6 @@ from app.models import (
     MessageSender,
     Room,
     Task,
-    GuestFeedback,
     TaskType,
 )
 from app.services.analytics import log_message_in, log_message_out_bot

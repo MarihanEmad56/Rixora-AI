@@ -12,11 +12,11 @@ from app.core.db import get_db
 from app.core.logging import logger
 from app.core.security import decode_access_token, get_bearer_token
 from app.models import GuestPII  # noqa: F401
-from app.models import GuestFeedback
 from app.models import (
     Conversation,
     ConversationStatus,
     Guest,
+    GuestFeedback,
     Hotel,
     Message,
     MessageDirection,
