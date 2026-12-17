@@ -165,10 +165,9 @@
           const data = await response.json();
           entries = data.items || [];
           $("feedbackTotal").textContent = data.total ?? entries.length;
-          const rated = entries.filter((item) => Number.isInteger(item.rating));
-          const average = rated.length ? (rated.reduce((sum, item) => sum + item.rating, 0) / rated.length).toFixed(1) : "—";
-          $("feedbackAverage").textContent = average;
-          $("feedbackComments").textContent = entries.filter((item) => (item.original_text || "").trim()).length;
+          const stats = data.stats || {};
+          $("feedbackAverage").textContent = stats.average_rating == null ? "—" : Number(stats.average_rating).toFixed(1);
+          $("feedbackComments").textContent = stats.with_comments ?? entries.filter((item) => (item.original_text || "").trim()).length;
           $("feedbackRecent").textContent = stats.recent_30_days ?? "—";
           $("feedbackStatus").textContent = "Showing " + entries.length + " of " + (data.total ?? entries.length) + " feedback entries.";
           render();
