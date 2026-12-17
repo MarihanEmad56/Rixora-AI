@@ -84,7 +84,7 @@ jobs:
 
       - name: Run tests
         env:
-          DATABASE_URL: postgresql://test:test@localhost:5432/test_db
+          DATABASE_URL: postgresql+psycopg2://test:test@localhost:5432/test_db
           REDIS_URL: redis://localhost:6379/0
           OPENAI_API_KEY: test-key
           SECRET_KEY: test-secret-key-for-ci
