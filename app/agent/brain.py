@@ -1131,7 +1131,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
             start, end = raw.find("{"), raw.rfind("}")
             if start < 0 or end <= start:
                 return {"unavailable": True}
-            data = json.loads(raw[start : end + 1])
+            data = json.loads(raw[slice(start, end + 1)])
             if not isinstance(data, dict):
                 return {"unavailable": True}
             if data.get("task_required") is False:

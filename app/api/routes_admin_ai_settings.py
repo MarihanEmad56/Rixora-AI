@@ -1,4 +1,5 @@
 import io
+import tempfile
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
