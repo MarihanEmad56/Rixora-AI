@@ -2,6 +2,7 @@ from app.models.models import ConversationStatus  # noqa: F401
 from app.models.models import (
     Conversation,
     Guest,
+    GuestFeedback,
     GuestPII,
     GuestPortalToken,
     Hotel,

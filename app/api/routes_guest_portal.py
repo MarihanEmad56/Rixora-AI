@@ -25,12 +25,14 @@ from app.models import (
     Conversation,
     ConversationStatus,
     Guest,
+    GuestFeedback,
     GuestPortalToken,
     Hotel,
     Message,
     MessageDirection,
     MessageSender,
     Room,
+    Task,
     TaskType,
 )
 from app.services.analytics import log_message_in, log_message_out_bot
@@ -68,6 +70,14 @@ class GuestMessageRequest(BaseModel):
 class GuestServiceRequest(BaseModel):
     category: Literal["HOUSEKEEPING", "MAINTENANCE", "OTHER"]
     description: str = Field(min_length=2, max_length=1000)
+
+
+class GuestFeedbackRequest(BaseModel):
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
+    text: Optional[str] = Field(default=None, max_length=3000)
+    category: Optional[str] = Field(default=None, max_length=50)
+    task_id: Optional[int] = Field(default=None, ge=1)
+    language: Optional[str] = Field(default=None, max_length=10)
 
 
 def _hash_token(token: str) -> str:
@@ -259,7 +269,14 @@ def _guest_facts(hotel: Hotel) -> list[dict[str, str]]:
     for key, label_en, label_ar, first, second in fields:
         values = [str(value).strip() for value in (first, second) if value and str(value).strip()]
         if values:
-            result.append({"key": key, "label_en": label_en, "label_ar": label_ar, "value": " · ".join(values)})
+            result.append(
+                {
+                    "key": key,
+                    "label_en": label_en,
+                    "label_ar": label_ar,
+                    "value": " · ".join(values),
+                }
+            )
     return result
 
 
@@ -308,8 +325,7 @@ def guest_portal_bootstrap(
     context = _resolve_portal_context(db, raw_token)
     session_id = request.cookies.get(SESSION_COOKIE, "")
     valid_session = bool(
-        32 <= len(session_id) <= 80
-        and all(c.isalnum() or c in "-_" for c in session_id)
+        32 <= len(session_id) <= 80 and all(c.isalnum() or c in "-_" for c in session_id)
     )
     if not valid_session:
         response.set_cookie(
@@ -404,7 +420,9 @@ def guest_portal_send_message(
     request_hash = hashlib.sha256(
         f"{context.token_hash}:{session_id}:{client_host}".encode("utf-8")
     ).hexdigest()[:24]
-    shared_hash = hashlib.sha256(f"{context.token_hash}:{client_host}".encode("utf-8")).hexdigest()[:24]
+    shared_hash = hashlib.sha256(f"{context.token_hash}:{client_host}".encode("utf-8")).hexdigest()[
+        :24
+    ]
     rate_limit(f"guest-portal-session:{request_hash}", limit=12, window_seconds=60)
     rate_limit(f"guest-portal-shared:{shared_hash}", limit=120, window_seconds=60)
     _guest, conversation = _get_or_create_conversation(db, context, session_id)
@@ -442,7 +460,9 @@ def guest_portal_send_message(
     if not reply:
         raise HTTPException(status_code=503, detail="The concierge could not process the message")
     try:
-        log_message_out_bot(db, hotel_id=context.hotel.id, metadata={"conversation_id": conversation.id})
+        log_message_out_bot(
+            db, hotel_id=context.hotel.id, metadata={"conversation_id": conversation.id}
+        )
     except Exception as exc:
         logger.warning("Guest portal outgoing analytics failed: %s", type(exc).__name__)
     return {"reply": reply.text}
@@ -468,13 +488,17 @@ def guest_portal_create_request(
     if not enabled[category]:
         raise HTTPException(status_code=409, detail="This service is not available")
     if category == "HOUSEKEEPING" and not context.room:
-        raise HTTPException(status_code=409, detail="Scan the QR code in your room to request this service")
+        raise HTTPException(
+            status_code=409, detail="Scan the QR code in your room to request this service"
+        )
 
     client_host = request.client.host if request.client else "unknown"
     request_hash = hashlib.sha256(
         f"{context.token_hash}:{session_id}:{client_host}".encode("utf-8")
     ).hexdigest()[:24]
-    shared_hash = hashlib.sha256(f"{context.token_hash}:{client_host}".encode("utf-8")).hexdigest()[:24]
+    shared_hash = hashlib.sha256(f"{context.token_hash}:{client_host}".encode("utf-8")).hexdigest()[
+        :24
+    ]
     rate_limit(f"guest-portal-request-session:{request_hash}", limit=6, window_seconds=300)
     rate_limit(f"guest-portal-request-shared:{shared_hash}", limit=60, window_seconds=300)
     _guest, conversation = _get_or_create_conversation(db, context, session_id)
@@ -522,10 +546,66 @@ def guest_portal_create_request(
     return {"status": task.status.value, "message": ack}
 
 
-@admin_router.get("/rooms")
-def list_guest_portal_rooms(
-    db: Session = Depends(get_db), staff=Depends(require_staff)
+@router.post("/api/guest-portal/feedback", status_code=201)
+def guest_portal_submit_feedback(
+    payload: GuestFeedbackRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    raw_token: str = Header(alias="X-Guest-Portal-Token"),
 ):
+    """Save guest feedback without turning it into a service task."""
+    response.headers["Cache-Control"] = "private, no-store"
+    context, session_id = _require_portal(request, db, raw_token)
+    original_text = payload.text if payload.text and payload.text.strip() else None
+    if payload.rating is None and original_text is None:
+        raise HTTPException(status_code=422, detail="Provide a rating or feedback comment")
+
+    client_host = request.client.host if request.client else "unknown"
+    limit_key = hashlib.sha256(
+        f"{context.token_hash}:{session_id}:{client_host}".encode("utf-8")
+    ).hexdigest()[:24]
+    rate_limit(f"guest-portal-feedback:{limit_key}", limit=5, window_seconds=3600)
+    _guest, conversation = _get_or_create_conversation(db, context, session_id)
+
+    related_task_id = None
+    if payload.task_id is not None:
+        related_task = (
+            db.query(Task)
+            .filter(
+                Task.id == payload.task_id,
+                Task.hotel_id == context.hotel.id,
+                Task.payload_json["conversation_id"].astext == str(conversation.id),
+            )
+            .first()
+        )
+        if not related_task:
+            raise HTTPException(status_code=404, detail="Related task not found")
+        related_task_id = related_task.id
+
+    feedback = GuestFeedback(
+        hotel_id=context.hotel.id,
+        conversation_id=conversation.id,
+        task_id=related_task_id,
+        rating=payload.rating,
+        original_text=payload.text,
+        category=payload.category.strip() if payload.category else None,
+        source="GUEST_PORTAL",
+        language=payload.language if payload.language in {"ar", "en"} else None,
+    )
+    db.add(feedback)
+    try:
+        db.commit()
+        db.refresh(feedback)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Guest feedback save failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Feedback could not be saved") from exc
+    return {"status": "saved", "feedback_id": feedback.id}
+
+
+@admin_router.get("/rooms")
+def list_guest_portal_rooms(db: Session = Depends(get_db), staff=Depends(require_staff)):
     if not staff:
         raise HTTPException(status_code=401, detail="Unauthorized")
     rooms = (
@@ -538,9 +618,7 @@ def list_guest_portal_rooms(
 
 
 @admin_router.get("/tokens")
-def list_guest_portal_tokens(
-    db: Session = Depends(get_db), staff=Depends(require_staff)
-):
+def list_guest_portal_tokens(db: Session = Depends(get_db), staff=Depends(require_staff)):
     if not staff:
         raise HTTPException(status_code=401, detail="Unauthorized")
     now = datetime.now(timezone.utc)

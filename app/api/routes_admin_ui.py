@@ -8,11 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.security import _redis as redis_client
-from app.core.security import (
-    create_access_token,
-    decode_access_token,
-    get_bearer_token,
-)
+from app.core.security import create_access_token, decode_access_token, get_bearer_token
 from app.models import StaffUser
 
 router = APIRouter(prefix="/ui/admin", tags=["admin-ui"])
@@ -46,6 +42,13 @@ def conversations_page(request: Request, auth=Depends(_require_ui_auth)):
     if isinstance(auth, RedirectResponse):
         return auth
     return _render(request, "conversations.html")
+
+
+@router.get("/feedback")
+def feedback_page(request: Request, auth=Depends(_require_ui_auth)):
+    if isinstance(auth, RedirectResponse):
+        return auth
+    return _render(request, "feedback.html")
 
 
 @router.get("/conversations/{conversation_id}")

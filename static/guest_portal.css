@@ -116,3 +116,7 @@ html[dir="rtl"] .send-button { transform: scaleX(-1); }
   .chat-messages { min-height: 180px; }
   .room-badge { max-width: 115px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+
+.feedback-select { width: 100%; min-height: 44px; margin-bottom: 14px; border: 1px solid #d6d3d1; border-radius: 11px; padding: 10px 12px; color: var(--guest-ink); background: white; }
+.feedback-select:focus { outline: none; border-color: var(--guest-accent); box-shadow: 0 0 0 3px rgb(87 83 78 / 12%); }

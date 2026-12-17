@@ -12,7 +12,11 @@
       maintenance: "Maintenance", maintenanceDesc: "Tell the hotel team about a room or facility issue.", reception: "Contact reception", receptionDesc: "Send a message to the hotel team.",
       WiFi: "Wi-Fi", Breakfast: "Breakfast", Parking: "Parking", Latecheckout: "Late checkout", room: "Room", sendSuccess: "Your request was sent to the hotel team.",
       sendError: "We could not send that request. Please try again.", chatError: "The concierge could not reply. Please try again.", conciergeUnavailable: "The concierge is not available right now.",
-      yourMessage: "You", conciergeReply: "Concierge", teamReply: "Hotel team", loading: "Loading…", serviceSubmitted: "Request sent. The hotel team has been notified.", askConcierge: "Ask concierge to order"
+      yourMessage: "You", conciergeReply: "Concierge", teamReply: "Hotel team", loading: "Loading…", serviceSubmitted: "Request sent. The hotel team has been notified.", askConcierge: "Ask concierge to order",
+      feedbackEyebrow: "HELP US IMPROVE", feedbackTitle: "Share your feedback", feedbackDescription: "Your comments help us improve your stay.", feedbackRating: "Your rating", feedbackRatingOptional: "Choose a rating (optional)",
+      feedbackCategory: "What is your feedback about?", feedbackCategoryOptional: "General experience", feedbackComment: "Your comments (optional)", feedbackPlaceholder: "Tell us about your experience", feedbackSubmit: "Send feedback",
+      feedbackSaved: "Thank you. Your feedback has been saved.", feedbackError: "We could not save your feedback. Please try again.",
+      categoryHousekeeping: "Housekeeping", categoryMaintenance: "Maintenance", categoryStaff: "Staff", categoryRestaurant: "Restaurant", categoryRoom: "Room", categoryCleanliness: "Cleanliness", categoryFacilities: "Facilities", categoryChatbot: "AI concierge", categoryOther: "Other"
     },
     ar: {
       welcomeEyebrow: "إقامة أكثر سهولة", welcomeTo: "مرحبًا بك في", welcomeBody: "اسأل المساعد أو أرسل طلبًا إلى فريق الفندق.",
@@ -24,7 +28,11 @@
       maintenance: "الصيانة", maintenanceDesc: "أخبر فريق الفندق عن مشكلة في الغرفة أو المرافق.", reception: "التواصل مع الاستقبال", receptionDesc: "أرسل رسالة إلى فريق الفندق.",
       WiFi: "الواي فاي", Breakfast: "الإفطار", Parking: "مواقف السيارات", Latecheckout: "تسجيل المغادرة المتأخر", room: "الغرفة", sendSuccess: "أُرسل طلبك إلى فريق الفندق.",
       sendError: "تعذر إرسال الطلب. حاول مرة أخرى.", chatError: "تعذر على المساعد الرد. حاول مرة أخرى.", conciergeUnavailable: "المساعد غير متاح الآن.",
-      yourMessage: "أنت", conciergeReply: "المساعد", teamReply: "فريق الفندق", loading: "جارٍ التحميل…", serviceSubmitted: "أُرسل الطلب وتم إبلاغ فريق الفندق.", askConcierge: "اطلب من المساعد"
+      yourMessage: "أنت", conciergeReply: "المساعد", teamReply: "فريق الفندق", loading: "جارٍ التحميل…", serviceSubmitted: "أُرسل الطلب وتم إبلاغ فريق الفندق.", askConcierge: "اطلب من المساعد",
+      feedbackEyebrow: "ساعدنا على التطور", feedbackTitle: "شاركنا رأيك", feedbackDescription: "ملاحظاتك تساعدنا على تحسين إقامتك.", feedbackRating: "تقييمك", feedbackRatingOptional: "اختر تقييمًا (اختياري)",
+      feedbackCategory: "ما موضوع ملاحظتك؟", feedbackCategoryOptional: "التجربة بشكل عام", feedbackComment: "تعليقك (اختياري)", feedbackPlaceholder: "أخبرنا عن تجربتك", feedbackSubmit: "إرسال التقييم",
+      feedbackSaved: "شكرًا لك. تم حفظ ملاحظاتك.", feedbackError: "تعذر حفظ ملاحظاتك. حاول مرة أخرى.",
+      categoryHousekeeping: "خدمة الغرف", categoryMaintenance: "الصيانة", categoryStaff: "الموظفون", categoryRestaurant: "المطعم", categoryRoom: "الغرفة", categoryCleanliness: "النظافة", categoryFacilities: "المرافق", categoryChatbot: "المساعد الذكي", categoryOther: "أخرى"
     }
   };
 
@@ -41,6 +49,7 @@
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
     document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll("[data-i18n-label]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nLabel)); });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.setAttribute("placeholder", t(el.dataset.i18nPlaceholder)); });
     document.querySelectorAll(".language-switch button").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.language === language));
     });
@@ -238,6 +247,38 @@
       byId("requestDescription").value = "";
     } catch (_) { showStatus(status, t("sendError"), true); }
     finally { button.disabled = false; }
+  });
+  byId("feedbackForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const status = byId("feedbackStatus");
+    const button = form.querySelector("button[type=submit]");
+    const ratingValue = byId("feedbackRating").value;
+    const comment = byId("feedbackText").value;
+    if (!ratingValue && !comment.trim()) {
+      showStatus(status, t("feedbackError"), true);
+      return;
+    }
+    button.disabled = true;
+    try {
+      await api("/api/guest-portal/feedback", {
+        method: "POST",
+        body: JSON.stringify({
+          rating: ratingValue ? Number(ratingValue) : null,
+          text: comment.trim() || null,
+          category: byId("feedbackCategory").value || null,
+          language
+        })
+      });
+      showStatus(status, t("feedbackSaved"));
+      byId("feedbackRating").value = "";
+      byId("feedbackCategory").value = "";
+      byId("feedbackText").value = "";
+    } catch (_) {
+      showStatus(status, t("feedbackError"), true);
+    } finally {
+      button.disabled = false;
+    }
   });
   byId("chatForm").addEventListener("submit", async (event) => {
     event.preventDefault();

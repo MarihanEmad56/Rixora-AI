@@ -184,7 +184,9 @@ class GuestPortalToken(Base):
 
     id = Column(Integer, primary_key=True)
     public_id = Column(String(32), nullable=False, unique=True)
-    hotel_id = Column(Integer, ForeignKey("hotel.id", ondelete="CASCADE"), nullable=False, index=True)
+    hotel_id = Column(
+        Integer, ForeignKey("hotel.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     room_id = Column(Integer, ForeignKey("room.id", ondelete="CASCADE"), nullable=True, index=True)
     token_hash = Column(String(64), nullable=False, unique=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -451,6 +453,30 @@ class UsageDaily(Base, TimestampMixin):
     llm_tokens = Column(Integer, nullable=False, default=0)
 
     hotel = relationship("Hotel", back_populates="usage_daily")
+
+
+class GuestFeedback(Base):
+    """Guest-submitted experience feedback, scoped to one hotel."""
+
+    __tablename__ = "guest_feedback"
+
+    id = Column(Integer, primary_key=True)
+    hotel_id = Column(
+        Integer, ForeignKey("hotel.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    conversation_id = Column(
+        Integer, ForeignKey("conversation.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    task_id = Column(Integer, ForeignKey("task.id", ondelete="SET NULL"), nullable=True, index=True)
+    rating = Column(Integer, nullable=True)
+    original_text = Column(Text, nullable=True)
+    category = Column(String(50), nullable=True)
+    source = Column(String(30), nullable=False, default="GUEST_PORTAL")
+    language = Column(String(10), nullable=True)
+    sentiment = Column(String(20), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
 
 
 class StripeWebhookEvent(Base):
