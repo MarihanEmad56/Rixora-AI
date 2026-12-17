@@ -453,6 +453,23 @@ class UsageDaily(Base, TimestampMixin):
     hotel = relationship("Hotel", back_populates="usage_daily")
 
 
+class GuestFeedback(Base):
+    """Guest-submitted experience feedback, scoped to one hotel."""
+
+    __tablename__ = "guest_feedback"
+
+    id = Column(Integer, primary_key=True)
+    hotel_id = Column(Integer, ForeignKey("hotel.id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id = Column(Integer, ForeignKey("conversation.id", ondelete="SET NULL"), nullable=True, index=True)
+    task_id = Column(Integer, ForeignKey("task.id", ondelete="SET NULL"), nullable=True, index=True)
+    rating = Column(Integer, nullable=True)
+    original_text = Column(Text, nullable=True)
+    category = Column(String(50), nullable=True)
+    source = Column(String(30), nullable=False, default="GUEST_PORTAL")
+    language = Column(String(10), nullable=True)
+    sentiment = Column(String(20), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
 class StripeWebhookEvent(Base):
     """Track processed Stripe webhook events for idempotency."""
 

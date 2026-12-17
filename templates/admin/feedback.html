@@ -169,8 +169,7 @@
           const average = rated.length ? (rated.reduce((sum, item) => sum + item.rating, 0) / rated.length).toFixed(1) : "—";
           $("feedbackAverage").textContent = average;
           $("feedbackComments").textContent = entries.filter((item) => (item.original_text || "").trim()).length;
-          const threshold = Date.now() - 30 * 24 * 60 * 60 * 1000;
-          $("feedbackRecent").textContent = entries.filter((item) => item.created_at && new Date(item.created_at).getTime() >= threshold).length;
+          $("feedbackRecent").textContent = stats.recent_30_days ?? "—";
           $("feedbackStatus").textContent = "Showing " + entries.length + " of " + (data.total ?? entries.length) + " feedback entries.";
           render();
         } catch (error) {

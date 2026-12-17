@@ -460,6 +460,7 @@
             <div class="fw-bold fs-4 text-primary">${I18N.t('conv_room')} ${room}</div>
             <div>
               <div class="fw-semibold task-summary-safe"></div>
+              <div class="text-muted small task-quantity-safe"></div>
               <div class="text-muted small">${badge} • ${created}</div>
             </div>
           </div>
@@ -469,6 +470,10 @@
         // ✅ SAFE: Set user content via textContent (escapes HTML automatically)
         const summaryDiv = card.querySelector('.task-summary-safe');
         summaryDiv.textContent = summaryText;
+        const quantity = Number(row.payload_json?.quantity || 0);
+        if ((row.type || "").toUpperCase() === "HOUSEKEEPING" && Number.isInteger(quantity) && quantity > 0) {
+          card.querySelector('.task-quantity-safe').textContent = `Quantity: ${quantity}`;
+        }
 
         cards.appendChild(card);
       });

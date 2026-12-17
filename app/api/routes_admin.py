@@ -1,5 +1,5 @@
 import html
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
@@ -12,6 +12,7 @@ from app.core.db import get_db
 from app.core.logging import logger
 from app.core.security import decode_access_token, get_bearer_token
 from app.models import GuestPII  # noqa: F401
+from app.models import GuestFeedback
 from app.models import (
     Conversation,
     ConversationStatus,
@@ -368,6 +369,62 @@ def list_tasks(
         }
         for t in tasks
     ]
+
+
+@router.get("/feedback")
+def list_guest_feedback(
+    limit: int = 100,
+    offset: int = 0,
+    category: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _user=Depends(require_staff),
+):
+    """List feedback for the authenticated staff member's hotel only."""
+    if not _user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    query = db.query(GuestFeedback).filter(GuestFeedback.hotel_id == _user.hotel_id)
+    if category:
+        query = query.filter(GuestFeedback.category == category)
+    stats_row = query.with_entities(
+        func.count(GuestFeedback.id),
+        func.avg(GuestFeedback.rating),
+        func.count(GuestFeedback.rating),
+        func.count(GuestFeedback.original_text),
+        func.count(GuestFeedback.id).filter(
+            GuestFeedback.created_at >= datetime.now(timezone.utc) - timedelta(days=30)
+        ),
+    ).first()
+    total = query.count()
+    entries = query.order_by(GuestFeedback.created_at.desc()).offset(offset).limit(limit).all()
+    stats = {
+        "total": int(stats_row[0] or 0) if stats_row else 0,
+        "average_rating": round(float(stats_row[1]), 2) if stats_row and stats_row[1] is not None else None,
+        "rated_count": int(stats_row[2] or 0) if stats_row else 0,
+        "with_comments": int(stats_row[3] or 0) if stats_row else 0,
+        "recent_30_days": int(stats_row[4] or 0) if stats_row else 0,
+    }
+    return {
+        "total": total,
+        "stats": stats,
+        "items": [
+            {
+                "id": item.id,
+                "rating": item.rating,
+                "original_text": item.original_text,
+                "category": item.category,
+                "source": item.source,
+                "language": item.language,
+                "conversation_id": item.conversation_id,
+                "task_id": item.task_id,
+                "sentiment": item.sentiment,
+                "created_at": item.created_at,
+            }
+            for item in entries
+        ],
+    }
+
 
 
 @router.post("/conversations/{conversation_id}/toggle-pause")

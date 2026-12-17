@@ -4,6 +4,7 @@ from app.models.models import (
     Guest,
     GuestPII,
     GuestPortalToken,
+    GuestFeedback,
     Hotel,
     HotelAIProfile,
     Journey,

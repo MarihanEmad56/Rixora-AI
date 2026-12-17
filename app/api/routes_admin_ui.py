@@ -48,6 +48,12 @@ def conversations_page(request: Request, auth=Depends(_require_ui_auth)):
     return _render(request, "conversations.html")
 
 
+@router.get("/feedback")
+def feedback_page(request: Request, auth=Depends(_require_ui_auth)):
+    if isinstance(auth, RedirectResponse):
+        return auth
+    return _render(request, "feedback.html")
+
 @router.get("/conversations/{conversation_id}")
 def conversation_detail_page(
     request: Request, conversation_id: int, auth=Depends(_require_ui_auth)

@@ -31,6 +31,8 @@ from app.models import (
     MessageDirection,
     MessageSender,
     Room,
+    Task,
+    GuestFeedback,
     TaskType,
 )
 from app.services.analytics import log_message_in, log_message_out_bot
@@ -68,6 +70,14 @@ class GuestMessageRequest(BaseModel):
 class GuestServiceRequest(BaseModel):
     category: Literal["HOUSEKEEPING", "MAINTENANCE", "OTHER"]
     description: str = Field(min_length=2, max_length=1000)
+
+
+class GuestFeedbackRequest(BaseModel):
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
+    text: Optional[str] = Field(default=None, max_length=3000)
+    category: Optional[str] = Field(default=None, max_length=50)
+    task_id: Optional[int] = Field(default=None, ge=1)
+    language: Optional[str] = Field(default=None, max_length=10)
 
 
 def _hash_token(token: str) -> str:
@@ -520,6 +530,63 @@ def guest_portal_create_request(
     db.add(acknowledgement)
     db.commit()
     return {"status": task.status.value, "message": ack}
+
+
+@router.post("/api/guest-portal/feedback", status_code=201)
+def guest_portal_submit_feedback(
+    payload: GuestFeedbackRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    raw_token: str = Header(alias="X-Guest-Portal-Token"),
+):
+    """Save guest feedback without turning it into a service task."""
+    response.headers["Cache-Control"] = "private, no-store"
+    context, session_id = _require_portal(request, db, raw_token)
+    original_text = payload.text if payload.text and payload.text.strip() else None
+    if payload.rating is None and original_text is None:
+        raise HTTPException(status_code=422, detail="Provide a rating or feedback comment")
+
+    client_host = request.client.host if request.client else "unknown"
+    limit_key = hashlib.sha256(f"{context.token_hash}:{session_id}:{client_host}".encode("utf-8")).hexdigest()[:24]
+    rate_limit(f"guest-portal-feedback:{limit_key}", limit=5, window_seconds=3600)
+    _guest, conversation = _get_or_create_conversation(db, context, session_id)
+
+    related_task_id = None
+    if payload.task_id is not None:
+        related_task = (
+            db.query(Task)
+            .filter(
+                Task.id == payload.task_id,
+                Task.hotel_id == context.hotel.id,
+                Task.payload_json["conversation_id"].astext == str(conversation.id),
+            )
+            .first()
+        )
+        if not related_task:
+            raise HTTPException(status_code=404, detail="Related task not found")
+        related_task_id = related_task.id
+
+    feedback = GuestFeedback(
+        hotel_id=context.hotel.id,
+        conversation_id=conversation.id,
+        task_id=related_task_id,
+        rating=payload.rating,
+        original_text=payload.text,
+        category=payload.category.strip() if payload.category else None,
+        source="GUEST_PORTAL",
+        language=payload.language if payload.language in {"ar", "en"} else None,
+    )
+    db.add(feedback)
+    try:
+        db.commit()
+        db.refresh(feedback)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Guest feedback save failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Feedback could not be saved") from exc
+    return {"status": "saved", "feedback_id": feedback.id}
+
 
 
 @admin_router.get("/rooms")

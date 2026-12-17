@@ -5,6 +5,7 @@ Clean, simple, one brain to rule them all.
 
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
@@ -34,6 +35,54 @@ FALLBACK_ERROR_MESSAGES = {
 }
 
 
+def _explicit_task_quantity(message: str, proposed: object = 1) -> int:
+    """Accept a quantity only when the guest explicitly writes it next to an item."""
+    text = str(message or "").casefold().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    item = r"(?:towels?|soap|soaps|shampoo|toilet paper|tissues?|napkins?|pillows?|blankets?|sheets?|فوط(?:ة|تين|تان)?|مناشف?|منشفة|صابون|صابونة|شامبو|مناديل|وسادة|مخدة|بطانيات?)"
+    number = r"(?:[1-9]|1[0-9]|20|one|two|three|four|five|six|seven|eight|nine|ten|واحد|واحدة|اتنين|اثنين|اثنتين|ثلاثة|ثلاث|اربعة|أربعة|خمسة|ستة|سبعة|ثمانية|تسعة|عشرة)"
+    patterns = [
+        rf"(?<!\w)({number})\s+(?:of\s+|من\s+|عدد\s+)?{item}",
+        rf"{item}\s+(?:عدد\s+)?({number})(?!\w)",
+    ]
+    match = next((m for pattern in patterns if (m := re.search(pattern, text, re.IGNORECASE))), None)
+    if match is None:
+        if re.search(r"(?:فوطتين|فوطتان|منشفتين|منشفتان|وسادتين|مخدتين)", text):
+            return 2
+        return 1
+    value = match.group(1).casefold()
+    words = {
+        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+        "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+        "واحد": 1, "واحدة": 1, "اتنين": 2, "اثنين": 2, "اثنتين": 2,
+        "ثلاثة": 3, "ثلاث": 3, "اربعة": 4, "أربعة": 4, "خمسة": 5,
+        "ستة": 6, "سبعة": 7, "ثمانية": 8, "تسعة": 9, "عشرة": 10,
+    }
+    try:
+        quantity = int(value)
+    except ValueError:
+        quantity = words.get(value, 1)
+    return quantity if 1 <= quantity <= 20 else 1
+
+
+def _has_arabic(value: str) -> bool:
+    return any("\u0600" <= char <= "\u06ff" for char in value)
+
+
+def _task_saved_fallback(message: str) -> str:
+    return (
+        "تم تسجيل طلبك وإرساله إلى فريق الفندق للمتابعة."
+        if _has_arabic(message)
+        else "Your request has been recorded and shared with the hotel team for follow-up."
+    )
+
+
+def _task_not_saved_fallback(message: str) -> str:
+    return (
+        "عذرًا، لم أتمكن من تسجيل طلبك. يُرجى التواصل مع مكتب الاستقبال للمساعدة."
+        if _has_arabic(message)
+        else "Sorry, I could not record your request. Please contact reception for assistance."
+    )
+
 def _get_fallback_message(staff_lang: str) -> str:
     """Get fallback error message in appropriate language."""
     return FALLBACK_ERROR_MESSAGES.get(staff_lang, FALLBACK_ERROR_MESSAGES["en"])
@@ -49,7 +98,6 @@ def _build_tools(staff_lang: str, hotel_settings: dict = None) -> list:
     settings = hotel_settings or {}
 
     lang_name = "ENGLISH"
-    lang_example = "Examples: '2 towels room 5', 'coffee room 3'"
 
     # Build dynamic categories based on hotel settings
     # MAINTENANCE, LOST_AND_FOUND, OTHER are ALWAYS available (safety)
@@ -75,7 +123,7 @@ def _build_tools(staff_lang: str, hotel_settings: dict = None) -> list:
             "type": "function",
             "function": {
                 "name": "create_task",
-                "description": "Create a new task for hotel staff. Use for housekeeping, food orders, maintenance requests, lost items, emergencies.",
+                "description": "Create a staff task for an explicit guest service request or an actual reported problem. Housekeeping includes towels and toiletries such as soap, shampoo and toilet paper. Maintenance includes faults such as electrical problems, lights, air conditioning and plumbing.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -86,7 +134,14 @@ def _build_tools(staff_lang: str, hotel_settings: dict = None) -> list:
                         },
                         "summary": {
                             "type": "string",
-                            "description": f"⚠️ MANDATORY LANGUAGE: Write summary in {lang_name} ONLY. Do NOT use English unless staff language is English. {lang_example}. Keep SHORT and FACTUAL.",
+                            "description": f"Write a short factual item/action summary in {lang_name}. Do not put a quantity in the summary; use the separate quantity field. Do not invent details.",
+                        },
+                        "quantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 20,
+                            "default": 1,
+                            "description": "Number of items requested. Use 1 unless the guest explicitly states a different quantity.",
                         },
                         "priority": {
                             "type": "string",
@@ -122,7 +177,7 @@ def _build_tools(staff_lang: str, hotel_settings: dict = None) -> list:
                             },
                             "note": {
                                 "type": "string",
-                                "description": f"⚠️ MANDATORY: Write note in {lang_name} ONLY. {lang_example}",
+                                "description": f"Write a short factual addition in {lang_name} only. Preserve quantities explicitly stated by the guest.",
                             },
                         },
                         "required": ["task_id", "note"],
@@ -369,6 +424,13 @@ YOUR PERSONALITY:
 {personality}
 
 TASK CREATION RULES:
+- For an explicit request for a hotel service or an actual complaint/problem, ALWAYS call create_task before replying.
+- A request for towels, soap, shampoo or another enabled toiletry is HOUSEKEEPING.
+- A report that electricity, lights, air conditioning, plumbing or another room item is not working is MAINTENANCE. Do not merely say that you will fix it.
+- A question asking whether a service exists is an inquiry, not a task, unless the guest also asks you to perform it.
+- quantity must be 1 unless the guest explicitly states another number. Never infer a quantity greater than 1.
+- Never claim that a request was registered unless create_task successfully returns a saved task.
+- Never promise that a repair or delivery is completed or give an ETA unless the system confirms it.
 - ALWAYS use create_task for new requests - each request = separate task
 - NEVER combine tasks from different messages
 - EXCEPTION: FOOD_BEVERAGE only - if guest has open food/drink order and adds more items (e.g., "și o apă"), use add_to_task
@@ -489,21 +551,22 @@ You MUST respond in the EXACT SAME LANGUAGE as the guest's message.
 The task summaries for staff are always in {staff_lang.upper()}, but your response to the guest MUST match their language.
 """
 
-    def _execute_tool(self, tool_name: str, args: dict) -> Optional[Task]:
+    def _execute_tool(self, tool_name: str, args: dict, user_message: Optional[str] = None) -> Optional[Task]:
         """Execute a tool call from the LLM."""
         if tool_name == "create_task":
-            return self._create_task(args)
+            return self._create_task(args, user_message=user_message)
         elif tool_name == "add_to_task":
             return self._add_to_task(args)
         return None
 
-    def _create_task(self, args: dict) -> Optional[Task]:
-        """Create a new task."""
+    def _create_task(self, args: dict, user_message: Optional[str] = None) -> Optional[Task]:
+        """Create a task while validating item count against the guest's actual words."""
         from datetime import timedelta
 
-        category = args.get("category", "OTHER")
-        summary = args.get("summary", "Guest request")
+        category = str(args.get("category", "OTHER")).upper()
+        summary = str(args.get("summary") or "Guest request").strip()[:500]
         priority = args.get("priority", "NORMAL")
+        quantity = _explicit_task_quantity(user_message or "", args.get("quantity", 1))
         room_from_args = args.get("room")  # Room extracted by LLM from message
 
         settings = self.hotel.settings or {}
@@ -572,7 +635,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
         # LLM prompt instructions are ~70-80% reliable, this makes it 100%
         if category == "HOUSEKEEPING":
             # Towels & Toiletries (EN, RO, TH)
-            if not settings.get("hk_towels_toiletries", False):
+            if not settings.get("hk_towels_toiletries", settings.get("allow_housekeeping", False)):
                 towel_keywords = [
                     # Towel (EN singular/plural, RO singular/plural, TH)
                     "towel",
@@ -608,7 +671,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                     return None
 
             # Room Cleaning (EN, RO, TH)
-            if not settings.get("hk_room_cleaning", False):
+            if not settings.get("hk_room_cleaning", settings.get("allow_housekeeping", False)):
                 cleaning_keywords = [
                     "clean",
                     "curăț",
@@ -635,7 +698,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                     return None
 
             # Bed Linen (EN, RO, TH) - Only sheets/duvet, NOT pillows/blankets (those are Extra Amenities)
-            if not settings.get("hk_bed_linen", False):
+            if not settings.get("hk_bed_linen", settings.get("allow_housekeeping", False)):
                 linen_keywords = [
                     # Linen (EN, RO, TH)
                     "linen",
@@ -662,7 +725,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                     return None
 
             # Laundry (EN, RO, TH)
-            if not settings.get("hk_laundry", False):
+            if not settings.get("hk_laundry", settings.get("allow_housekeeping", False)):
                 laundry_keywords = [
                     "laundry",
                     "spălătorie",
@@ -687,7 +750,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                     return None
 
             # Extra Amenities (EN, RO, TH, ZH) - Pillows, blankets, iron, slippers per UI
-            if not settings.get("hk_extra_amenities", False):
+            if not settings.get("hk_extra_amenities", settings.get("allow_housekeeping", False)):
                 extra_keywords = [
                     # Pillow (EN singular/plural, RO singular/plural, TH, ZH)
                     "pillow",
@@ -848,6 +911,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                 Task.type == task_type,
                 Task.created_at >= recent_cutoff,
                 Task.staff_summary == summary,
+                Task.payload_json["quantity"].astext == str(quantity),
             )
             .first()
         )
@@ -861,7 +925,15 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
             type=task_type,
             status=TaskStatus.OPEN,
             staff_summary=summary,
-            payload_json={"room": room_num, "created_by": "brain"},
+            payload_json={
+                "room": room_num,
+                "room_number": room_num,
+                "conversation_id": self.conversation.id,
+                "created_by": "brain",
+                "quantity": quantity,
+                "guest_message": (user_message or "")[:2000],
+                "summary": summary,
+            },
             priority=priority,
         )
         self.db.add(task)
@@ -986,6 +1058,89 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
         logger.info(f"Added to task #{task.id}: {note}")
         return task
 
+    def _recover_missing_task_call(self, user_message: str, history: list) -> Optional[dict]:
+        """Use Qwen to detect an actionable request when the first response omitted the tool call."""
+        if not self.llm.client:
+            return None
+
+        settings = self.hotel.settings or {}
+        allowed = ["MAINTENANCE", "LOST_AND_FOUND", "OTHER"]
+        if settings.get("allow_housekeeping", False):
+            allowed.append("HOUSEKEEPING")
+        if settings.get("allow_food_beverage", False):
+            allowed.append("FOOD_BEVERAGE")
+        recent = history[-6:] if isinstance(history, list) else []
+        context = "\n".join(
+            f"{item.get('role', 'user')}: {str(item.get('content') or '')[:400]}"
+            for item in recent if isinstance(item, dict)
+        )
+        system = (
+            "Classify the latest hotel guest message for an operational staff task. Return JSON only "
+            "with task_required (boolean), category, summary, quantity, priority. Create a task for "
+            "a clear request for staff service or an actual fault/complaint needing staff attention. "
+            "Electrical, lighting, AC and plumbing faults are MAINTENANCE. Requests for towels, soap, "
+            "shampoo and toiletries are HOUSEKEEPING when enabled. A pure question about service "
+            "availability is not a task. quantity is 1 unless the guest explicitly gives a count. "
+            "Do not infer a count. Do not create tasks for greetings, thanks or general questions. "
+            "Summary has no quantity. Priority is NORMAL, URGENT or CRITICAL. "
+            f"Allowed categories: {allowed}."
+        )
+        try:
+            response = self.llm.client.chat.completions.create(
+                model=self.llm.model,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": f"Recent context:\n{context}\nLatest guest message: {user_message}"},
+                ],
+                temperature=0.0,
+                max_tokens=220,
+                timeout=self.llm.timeout,
+            )
+            raw = (response.choices[0].message.content or "").strip()
+            if raw.startswith("```"):
+                raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            start, end = raw.find("{"), raw.rfind("}")
+            if start < 0 or end <= start:
+                return None
+            data = json.loads(raw[start:end + 1])
+            if not isinstance(data, dict) or data.get("task_required") is not True:
+                return None
+            category = str(data.get("category") or "").upper()
+            if category not in allowed:
+                return None
+            priority = str(data.get("priority") or "NORMAL").upper()
+            if priority not in {"NORMAL", "URGENT", "CRITICAL"}:
+                priority = "NORMAL"
+            return {
+                "category": category,
+                "summary": str(data.get("summary") or user_message).strip()[:500],
+                "quantity": _explicit_task_quantity(user_message, data.get("quantity", 1)),
+                "priority": priority,
+            }
+        except Exception as exc:
+            logger.warning("Omitted task-call recovery failed: %s", type(exc).__name__)
+            return None
+
+    def _task_acknowledgement(self, user_message: str, task_id: int) -> str:
+        """Confirm receipt only after the database has saved the task."""
+        fallback = _task_saved_fallback(user_message)
+        try:
+            response = self.llm.client.chat.completions.create(
+                model=self.llm.model,
+                messages=[
+                    {"role": "system", "content": (
+                        f"Backend successfully saved guest request as task #{task_id}. Reply in the "
+                        "guest's language in one short sentence. Confirm receipt and that it was "
+                        "shared with the team. Never say the item was delivered or repair completed; "
+                        "do not promise a time."
+                    )},
+                    {"role": "user", "content": user_message},
+                ],
+                temperature=0.2, max_tokens=100, timeout=self.llm.timeout,
+            )
+            return (response.choices[0].message.content or "").strip() or fallback
+        except Exception:
+            return fallback
     def process_message(self, user_message: str) -> Tuple[str, Optional[Task]]:
         """
         Process a guest message and return (response_text, task_if_created).
@@ -1079,16 +1234,20 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                     func_name = tool_call.function.name
                     func_args = json.loads(tool_call.function.arguments or "{}")
                     logger.info(f"Tool call: {func_name} -> {func_args}")
-                    task = self._execute_tool(func_name, func_args)
+                    task = self._execute_tool(func_name, func_args, user_message=user_message)
                     if task:
                         task_created = task
 
-                    # Add tool response for THIS tool_call
+                    tool_result = (
+                        f"SUCCESS: Task #{task.id} was saved. It is not completed yet. Confirm receipt only."
+                        if task else
+                        "FAILURE: No task was saved. Do not claim the request was registered; ask the guest to contact reception."
+                    )
                     messages.append(
                         {
                             "role": "tool",
                             "tool_call_id": tool_call.id,
-                            "content": f"Task #{task.id} created" if task else "Done",
+                            "content": tool_result,
                         }
                     )
 
@@ -1103,6 +1262,19 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                 response_text = final_response.choices[0].message.content or ""
             else:
                 response_text = choice.message.content or ""
+                recovered = self._recover_missing_task_call(user_message, history)
+                if recovered:
+                    task_created = self._create_task(recovered, user_message=user_message)
+                    response_text = (
+                        self._task_acknowledgement(user_message, task_created.id)
+                        if task_created else _task_not_saved_fallback(user_message)
+                    )
+
+            if choice.message.tool_calls:
+                response_text = (
+                    self._task_acknowledgement(user_message, task_created.id)
+                    if task_created else _task_not_saved_fallback(user_message)
+                )
 
             return response_text.strip(), task_created
 
