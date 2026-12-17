@@ -44,18 +44,40 @@ def _explicit_task_quantity(message: str, proposed: object = 1) -> int:
         rf"(?<!\w)({number})\s+(?:of\s+|من\s+|عدد\s+)?{item}",
         rf"{item}\s+(?:عدد\s+)?({number})(?!\w)",
     ]
-    match = next((m for pattern in patterns if (m := re.search(pattern, text, re.IGNORECASE))), None)
+    match = next(
+        (m for pattern in patterns if (m := re.search(pattern, text, re.IGNORECASE))), None
+    )
     if match is None:
         if re.search(r"(?:فوطتين|فوطتان|منشفتين|منشفتان|وسادتين|مخدتين)", text):
             return 2
         return 1
     value = match.group(1).casefold()
     words = {
-        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-        "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-        "واحد": 1, "واحدة": 1, "اتنين": 2, "اثنين": 2, "اثنتين": 2,
-        "ثلاثة": 3, "ثلاث": 3, "اربعة": 4, "أربعة": 4, "خمسة": 5,
-        "ستة": 6, "سبعة": 7, "ثمانية": 8, "تسعة": 9, "عشرة": 10,
+        "one": 1,
+        "two": 2,
+        "three": 3,
+        "four": 4,
+        "five": 5,
+        "six": 6,
+        "seven": 7,
+        "eight": 8,
+        "nine": 9,
+        "ten": 10,
+        "واحد": 1,
+        "واحدة": 1,
+        "اتنين": 2,
+        "اثنين": 2,
+        "اثنتين": 2,
+        "ثلاثة": 3,
+        "ثلاث": 3,
+        "اربعة": 4,
+        "أربعة": 4,
+        "خمسة": 5,
+        "ستة": 6,
+        "سبعة": 7,
+        "ثمانية": 8,
+        "تسعة": 9,
+        "عشرة": 10,
     }
     try:
         quantity = int(value)
@@ -82,6 +104,7 @@ def _task_not_saved_fallback(message: str) -> str:
         if _has_arabic(message)
         else "Sorry, I could not record your request. Please contact reception for assistance."
     )
+
 
 def _get_fallback_message(staff_lang: str) -> str:
     """Get fallback error message in appropriate language."""
@@ -551,7 +574,9 @@ You MUST respond in the EXACT SAME LANGUAGE as the guest's message.
 The task summaries for staff are always in {staff_lang.upper()}, but your response to the guest MUST match their language.
 """
 
-    def _execute_tool(self, tool_name: str, args: dict, user_message: Optional[str] = None) -> Optional[Task]:
+    def _execute_tool(
+        self, tool_name: str, args: dict, user_message: Optional[str] = None
+    ) -> Optional[Task]:
         """Execute a tool call from the LLM."""
         if tool_name == "create_task":
             return self._create_task(args, user_message=user_message)
@@ -1072,7 +1097,8 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
         recent = history[-6:] if isinstance(history, list) else []
         context = "\n".join(
             f"{item.get('role', 'user')}: {str(item.get('content') or '')[:400]}"
-            for item in recent if isinstance(item, dict)
+            for item in recent
+            if isinstance(item, dict)
         )
         system = (
             "Classify the latest hotel guest message for an operational staff task. Return JSON only "
@@ -1090,7 +1116,10 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                 model=self.llm.model,
                 messages=[
                     {"role": "system", "content": system},
-                    {"role": "user", "content": f"Recent context:\n{context}\nLatest guest message: {user_message}"},
+                    {
+                        "role": "user",
+                        "content": f"Recent context:\n{context}\nLatest guest message: {user_message}",
+                    },
                 ],
                 temperature=0.0,
                 max_tokens=220,
@@ -1102,7 +1131,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
             start, end = raw.find("{"), raw.rfind("}")
             if start < 0 or end <= start:
                 return {"unavailable": True}
-            data = json.loads(raw[start:end + 1])
+            data = json.loads(raw[start : end + 1])
             if not isinstance(data, dict):
                 return {"unavailable": True}
             if data.get("task_required") is False:
@@ -1133,19 +1162,25 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
             response = self.llm.client.chat.completions.create(
                 model=self.llm.model,
                 messages=[
-                    {"role": "system", "content": (
-                        f"Backend successfully saved guest request as task #{task_id}. Reply in the "
-                        "guest's language in one short sentence. Confirm receipt and that it was "
-                        "shared with the team. Never say the item was delivered or repair completed; "
-                        "do not promise a time."
-                    )},
+                    {
+                        "role": "system",
+                        "content": (
+                            f"Backend successfully saved guest request as task #{task_id}. Reply in the "
+                            "guest's language in one short sentence. Confirm receipt and that it was "
+                            "shared with the team. Never say the item was delivered or repair completed; "
+                            "do not promise a time."
+                        ),
+                    },
                     {"role": "user", "content": user_message},
                 ],
-                temperature=0.2, max_tokens=100, timeout=self.llm.timeout,
+                temperature=0.2,
+                max_tokens=100,
+                timeout=self.llm.timeout,
             )
             return (response.choices[0].message.content or "").strip() or fallback
         except Exception:
             return fallback
+
     def process_message(self, user_message: str) -> Tuple[str, Optional[Task]]:
         """
         Process a guest message and return (response_text, task_if_created).
@@ -1245,8 +1280,8 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
 
                     tool_result = (
                         f"SUCCESS: Task #{task.id} was saved. It is not completed yet. Confirm receipt only."
-                        if task else
-                        "FAILURE: No task was saved. Do not claim the request was registered; ask the guest to contact reception."
+                        if task
+                        else "FAILURE: No task was saved. Do not claim the request was registered; ask the guest to contact reception."
                     )
                     messages.append(
                         {
@@ -1267,13 +1302,15 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                         task_created = self._create_task(recovered, user_message=user_message)
                         response_text = (
                             self._task_acknowledgement(user_message, task_created.id)
-                            if task_created else _task_not_saved_fallback(user_message)
+                            if task_created
+                            else _task_not_saved_fallback(user_message)
                         )
 
             if choice.message.tool_calls:
                 response_text = (
                     self._task_acknowledgement(user_message, task_created.id)
-                    if task_created else _task_not_saved_fallback(user_message)
+                    if task_created
+                    else _task_not_saved_fallback(user_message)
                 )
 
             return response_text.strip(), task_created

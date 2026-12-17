@@ -305,9 +305,11 @@ def get_conversation(
             "room_number": (
                 conversation.stay.room.room_number
                 if conversation.stay and conversation.stay.room
-                else conversation.room.room_number
-                if conversation.channel == "guest_portal" and conversation.room
-                else None
+                else (
+                    conversation.room.room_number
+                    if conversation.channel == "guest_portal" and conversation.room
+                    else None
+                )
             ),
         },
         "messages": [
@@ -400,7 +402,9 @@ def list_guest_feedback(
     entries = query.order_by(GuestFeedback.created_at.desc()).offset(offset).limit(limit).all()
     stats = {
         "total": int(stats_row[0] or 0) if stats_row else 0,
-        "average_rating": round(float(stats_row[1]), 2) if stats_row and stats_row[1] is not None else None,
+        "average_rating": (
+            round(float(stats_row[1]), 2) if stats_row and stats_row[1] is not None else None
+        ),
         "rated_count": int(stats_row[2] or 0) if stats_row else 0,
         "with_comments": int(stats_row[3] or 0) if stats_row else 0,
         "recent_30_days": int(stats_row[4] or 0) if stats_row else 0,
@@ -424,7 +428,6 @@ def list_guest_feedback(
             for item in entries
         ],
     }
-
 
 
 @router.post("/conversations/{conversation_id}/toggle-pause")
