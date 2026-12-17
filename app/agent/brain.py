@@ -1107,7 +1107,8 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                 return None
             category = str(data.get("category") or "").upper()
             if category not in allowed:
-                return None
+                # The model identified an actionable request, but the hotel does not enable its category.
+                return {"unavailable": True}
             priority = str(data.get("priority") or "NORMAL").upper()
             if priority not in {"NORMAL", "URGENT", "CRITICAL"}:
                 priority = "NORMAL"
@@ -1264,11 +1265,14 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                 response_text = choice.message.content or ""
                 recovered = self._recover_missing_task_call(user_message, history)
                 if recovered:
-                    task_created = self._create_task(recovered, user_message=user_message)
-                    response_text = (
-                        self._task_acknowledgement(user_message, task_created.id)
-                        if task_created else _task_not_saved_fallback(user_message)
-                    )
+                    if recovered.get("unavailable"):
+                        response_text = _task_not_saved_fallback(user_message)
+                    else:
+                        task_created = self._create_task(recovered, user_message=user_message)
+                        response_text = (
+                            self._task_acknowledgement(user_message, task_created.id)
+                            if task_created else _task_not_saved_fallback(user_message)
+                        )
 
             if choice.message.tool_calls:
                 response_text = (
