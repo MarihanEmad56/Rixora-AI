@@ -1,0 +1,34 @@
+name: Temporary Isort Formatter
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install isort
+        run: pip install isort
+      - name: Format imports
+        run: isort --profile black app/
+      - name: Push import formatting changes
+        run: |
+          if git diff --quiet; then
+            echo 'Imports already match isort.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app/
+          git commit -m 'style: sort Python imports'
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}
