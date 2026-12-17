@@ -70,9 +70,9 @@ def _has_arabic(value: str) -> bool:
 
 def _task_saved_fallback(message: str) -> str:
     return (
-        "تم تسجيل طلبك وإرساله إلى فريق الفندق للمتابعة."
+        "تم تسجيل طلبك وإتاحته لفريق الفندق للمتابعة."
         if _has_arabic(message)
-        else "Your request has been recorded and shared with the hotel team for follow-up."
+        else "Your request has been recorded for the hotel team to review."
     )
 
 
@@ -1061,7 +1061,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
     def _recover_missing_task_call(self, user_message: str, history: list) -> Optional[dict]:
         """Use Qwen to detect an actionable request when the first response omitted the tool call."""
         if not self.llm.client:
-            return None
+            return {"unavailable": True}
 
         settings = self.hotel.settings or {}
         allowed = ["MAINTENANCE", "LOST_AND_FOUND", "OTHER"]
@@ -1101,10 +1101,14 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                 raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
             start, end = raw.find("{"), raw.rfind("}")
             if start < 0 or end <= start:
-                return None
+                return {"unavailable": True}
             data = json.loads(raw[start:end + 1])
-            if not isinstance(data, dict) or data.get("task_required") is not True:
+            if not isinstance(data, dict):
+                return {"unavailable": True}
+            if data.get("task_required") is False:
                 return None
+            if data.get("task_required") is not True:
+                return {"unavailable": True}
             category = str(data.get("category") or "").upper()
             if category not in allowed:
                 # The model identified an actionable request, but the hotel does not enable its category.
@@ -1120,7 +1124,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
             }
         except Exception as exc:
             logger.warning("Omitted task-call recovery failed: %s", type(exc).__name__)
-            return None
+            return {"unavailable": True}
 
     def _task_acknowledgement(self, user_message: str, task_id: int) -> str:
         """Confirm receipt only after the database has saved the task."""
@@ -1252,15 +1256,7 @@ The task summaries for staff are always in {staff_lang.upper()}, but your respon
                         }
                     )
 
-                # Get final response after all tool executions
-                final_response = self.llm.client.chat.completions.create(
-                    model=self.llm.model,
-                    messages=messages,
-                    temperature=0.4,
-                    max_tokens=4000,
-                    timeout=self.llm.timeout,
-                )
-                response_text = final_response.choices[0].message.content or ""
+                # The response is generated from the actual task-save result below.
             else:
                 response_text = choice.message.content or ""
                 recovered = self._recover_missing_task_call(user_message, history)
