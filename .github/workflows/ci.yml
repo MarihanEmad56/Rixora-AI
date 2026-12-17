@@ -89,7 +89,7 @@ jobs:
           OPENAI_API_KEY: test-key
           SECRET_KEY: test-secret-key-for-ci
         run: |
-          pytest tests/ -v --cov=app --cov-report=term-missing || echo "No tests directory yet"
+          PYTHONPATH=. pytest tests/ -v --cov=app --cov-report=term-missing
 
   security:
     name: Security Check
